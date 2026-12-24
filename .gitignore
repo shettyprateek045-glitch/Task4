@@ -9,6 +9,7 @@ __pycache__/
 .venv/
 venv/
 env/
+lib/
 .pytest_cache/
 
 # Local SQLite database & uploads

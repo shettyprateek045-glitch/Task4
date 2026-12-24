@@ -8,8 +8,14 @@ grounded LLM coaching, SQLite history, model benchmarks, and report exports.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from typing import Any
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+_VENDOR_LIB = BASE_DIR / "lib"
+if _VENDOR_LIB.exists() and str(_VENDOR_LIB) not in sys.path:
+    sys.path.insert(0, str(_VENDOR_LIB))
 
 from dotenv import load_dotenv
 from flask import Flask, Response, jsonify, request, send_from_directory
@@ -38,12 +44,12 @@ from backend.role_classifier import (
     retrain_classifier,
 )
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-FRONTEND_DIR = BASE_DIR / "frontend"
-SAMPLE_RESUMES_DIR = BASE_DIR / "data" / "sample_resumes"
-SAMPLE_JOBS_DIR = BASE_DIR / "data" / "job_descriptions"
+BASE_DIR_ROOT = Path(__file__).resolve().parent.parent
+FRONTEND_DIR = BASE_DIR_ROOT / "frontend"
+SAMPLE_RESUMES_DIR = BASE_DIR_ROOT / "data" / "sample_resumes"
+SAMPLE_JOBS_DIR = BASE_DIR_ROOT / "data" / "job_descriptions"
 
-load_dotenv(BASE_DIR / ".env", override=False)
+load_dotenv(BASE_DIR_ROOT / ".env", override=False)
 
 
 def create_app() -> Flask:

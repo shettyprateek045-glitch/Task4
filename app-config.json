@@ -1,5 +1,5 @@
 {
-  "command": "python3 -u -m backend.app",
+  "command": "python3 -u run_catalyst.py",
   "build_path": ".",
-  "stack": "python_3_9"
+  "stack": "python_3_12"
 }

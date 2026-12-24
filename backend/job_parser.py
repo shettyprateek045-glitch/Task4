@@ -10,8 +10,7 @@ import re
 from collections import Counter
 from typing import Any
 
-from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
-
+from backend.domain_catalog import ENGLISH_STOP_WORDS
 from backend.resume_parser import DEGREE_PATTERNS, DEGREE_RANK
 from backend.skill_extractor import extract_skills
 

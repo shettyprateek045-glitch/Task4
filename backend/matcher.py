@@ -20,10 +20,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
-
+from backend.domain_catalog import ENGLISH_STOP_WORDS
 from backend.resume_parser import DEGREE_RANK
 from backend.skill_extractor import find_related_skills, normalize_skill_name
 
@@ -262,6 +259,8 @@ class _SemanticEngine:
             chunks_b = _chunk_text(b, max_words=240)
             emb_a = backend.encode(chunks_a)
             emb_b = backend.encode(chunks_b)
+            import numpy as np
+
             vec_a = emb_a.mean(axis=0)
             vec_b = emb_b.mean(axis=0)
             vec_a = vec_a / max(float(np.linalg.norm(vec_a)), 1e-9)
@@ -269,14 +268,12 @@ class _SemanticEngine:
             raw_cos = float(np.dot(vec_a, vec_b))
             return max(0.0, min(1.0, raw_cos))
 
-        vec = TfidfVectorizer(stop_words="english", ngram_range=(1, 2))
-        mat = vec.fit_transform([a, b])
-        return float(cosine_similarity(mat[0:1], mat[1:2])[0][0])
+        return _pure_tfidf_cosine(a, b)
 
-    def skill_similarity_matrix(self, skills_a: list[str], skills_b: list[str]) -> np.ndarray:
+    def skill_similarity_matrix(self, skills_a: list[str], skills_b: list[str]) -> list[list[float]]:
         """Compute pairwise cosine similarity matrix between two skill lists."""
         if not skills_a or not skills_b:
-            return np.zeros((len(skills_a), len(skills_b)), dtype=np.float32)
+            return []
 
         with self._lock:
             if self._backend_name == "uninitialized":
@@ -284,14 +281,82 @@ class _SemanticEngine:
             backend = self._backend
 
         if backend is not None:
+            import numpy as np
+
             ea = backend.encode(skills_a)
             eb = backend.encode(skills_b)
-            return np.matmul(ea, eb.T)
+            return np.matmul(ea, eb.T).tolist()
 
-        vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 4))
-        all_items = skills_a + skills_b
-        mat = vec.fit_transform(all_items)
-        return cosine_similarity(mat[: len(skills_a)], mat[len(skills_a) :])
+        return _pure_char_tfidf_matrix(skills_a, skills_b)
+
+
+def _tfidf_tokens(text: str) -> list[str]:
+    words = [w for w in re.findall(r"(?u)\b\w\w+\b", text.lower()) if w not in ENGLISH_STOP_WORDS]
+    ngrams = list(words)
+    for i in range(len(words) - 1):
+        ngrams.append(f"{words[i]} {words[i + 1]}")
+    return ngrams
+
+
+def _pure_tfidf_cosine(text_a: str, text_b: str) -> float:
+    """Pure-Python 2-doc TF-IDF (1-2 ngrams) cosine similarity (zero sklearn/numpy)."""
+    toks_a = _tfidf_tokens(text_a)
+    toks_b = _tfidf_tokens(text_b)
+    if not toks_a or not toks_b:
+        return 0.0
+    ca = Counter(toks_a)
+    cb = Counter(toks_b)
+    vocab = set(ca.keys()) | set(cb.keys())
+    va: dict[str, float] = {}
+    vb: dict[str, float] = {}
+    for term in vocab:
+        df = (1 if term in ca else 0) + (1 if term in cb else 0)
+        idf = math.log((1.0 + 2.0) / (1.0 + df)) + 1.0
+        if term in ca:
+            va[term] = ca[term] * idf
+        if term in cb:
+            vb[term] = cb[term] * idf
+    na = math.sqrt(sum(v * v for v in va.values()))
+    nb = math.sqrt(sum(v * v for v in vb.values()))
+    if na == 0.0 or nb == 0.0:
+        return 0.0
+    dot = sum(va[t] * vb[t] for t in va if t in vb)
+    return max(0.0, min(1.0, dot / (na * nb)))
+
+
+def _pure_char_tfidf_matrix(skills_a: list[str], skills_b: list[str]) -> list[list[float]]:
+    """Pure-Python character n-gram (2..4) cosine matrix for skill lists."""
+    def char_ngrams(s: str) -> Counter[str]:
+        padded = f" {s.lower()} "
+        grams: list[str] = []
+        for n in (2, 3, 4):
+            for i in range(max(0, len(padded) - n + 1)):
+                grams.append(padded[i : i + n])
+        return Counter(grams)
+
+    all_items = skills_a + skills_b
+    counters = [char_ngrams(item) for item in all_items]
+    n_docs = len(counters)
+    df: Counter[str] = Counter()
+    for c in counters:
+        for term in c.keys():
+            df[term] += 1
+
+    vecs: list[dict[str, float]] = []
+    for c in counters:
+        raw = {t: cnt * (math.log((1.0 + n_docs) / (1.0 + df[t])) + 1.0) for t, cnt in c.items()}
+        norm = math.sqrt(sum(v * v for v in raw.values())) or 1.0
+        vecs.append({t: v / norm for t, v in raw.items()})
+
+    va_list = vecs[: len(skills_a)]
+    vb_list = vecs[len(skills_a) :]
+    matrix: list[list[float]] = []
+    for va in va_list:
+        row: list[float] = []
+        for vb in vb_list:
+            row.append(sum(va[t] * vb[t] for t in va if t in vb))
+        matrix.append(row)
+    return matrix
 
 
 _SEMANTIC_ENGINE = _SemanticEngine()
@@ -449,11 +514,12 @@ def compute_match(
         graph_related = find_related_skills(req, cand_tech)
         sem_best_skill = ""
         sem_best_sim = 0.0
-        if sem_matrix.size > 0 and miss_idx < sem_matrix.shape[0] and cand_tech:
+        if sem_matrix and miss_idx < len(sem_matrix) and cand_tech:
             row = sem_matrix[miss_idx]
-            best_j = int(np.argmax(row))
-            sem_best_sim = float(row[best_j])
-            sem_best_skill = cand_tech[best_j]
+            if row:
+                best_j = max(range(len(row)), key=lambda j: row[j])
+                sem_best_sim = float(row[best_j])
+                sem_best_skill = cand_tech[best_j]
         miss_idx += 1
 
         if graph_related:

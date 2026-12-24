@@ -724,12 +724,15 @@ def train_and_benchmark(force_regenerate: bool = False) -> dict[str, Any]:
     }
 
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    import sklearn
+
     joblib.dump(
         {
             "vectorizer": prod_vectorizer,
             "classifier": calibrated_svc,
             "categories": [bp.name for bp in CATEGORY_BLUEPRINTS],
             "winning_model": best_name,
+            "sklearn_version": sklearn.__version__,
         },
         ARTIFACT_PATH,
     )

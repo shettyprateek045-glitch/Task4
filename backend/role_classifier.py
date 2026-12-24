@@ -39,8 +39,14 @@ def _ensure_loaded() -> tuple[dict[str, Any], dict[str, Any]]:
             metrics = None
             if ARTIFACT_PATH.exists() and METRICS_PATH.exists():
                 try:
+                    import sklearn
+
                     metrics = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
-                    artifact = joblib.load(ARTIFACT_PATH)
+                    loaded = joblib.load(ARTIFACT_PATH)
+                    saved_ver = loaded.get("sklearn_version") if isinstance(loaded, dict) else None
+                    if saved_ver and saved_ver != sklearn.__version__:
+                        raise ValueError("sklearn version changed; retraining cleanly")
+                    artifact = loaded
                 except Exception:
                     artifact = None
                     metrics = None

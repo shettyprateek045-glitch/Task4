@@ -1,0 +1,19 @@
+Python Backend Developer (Django & SQL)
+Location: Remote
+
+Role Overview
+Join our core platform team building high-throughput backend microservices and relational data workflows.
+
+Responsibilities
+- Architect REST APIs and background task queues in Python, Django, and Flask.
+- Design normalized schemas and optimize analytical queries in PostgreSQL and SQL.
+- Write automated pytest suites and maintain CI/CD pipelines.
+
+Required Qualifications
+- Bachelor's degree in Computer Science or Software Engineering.
+- 2+ years of experience with Python, Django, SQL, PostgreSQL, and REST APIs.
+- Experience with Git and Linux environments.
+
+Preferred Qualifications
+- Experience with Docker, Redis, Celery, and AWS.
+- Knowledge of OAuth2 and JWT security best practices.

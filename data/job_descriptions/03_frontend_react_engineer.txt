@@ -1,0 +1,15 @@
+Frontend React & TypeScript Engineer
+Location: San Francisco / Remote
+
+Responsibilities
+- Build responsive, accessible web dashboards using React, TypeScript, HTML5, and CSS3.
+- Translate Figma prototypes into reusable design system components.
+- Optimize bundle size and write automated Playwright end-to-end tests.
+
+Required Qualifications
+- Bachelor's degree in Computer Science, Design, or equivalent experience.
+- 2+ years building production applications with JavaScript, TypeScript, React, HTML5, and CSS3.
+- Strong understanding of Web Accessibility (WCAG) and REST API integration.
+
+Preferred Qualifications
+- Experience with Next.js, Tailwind CSS, Vite, and Jest.

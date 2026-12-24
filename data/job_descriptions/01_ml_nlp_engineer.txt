@@ -1,0 +1,21 @@
+Machine Learning & NLP Engineer
+Location: Bengaluru / Hybrid
+
+About the Role
+We are seeking an applied Machine Learning Engineer to build semantic search, resume screening, and LLM evaluation pipelines in Python.
+
+Responsibilities
+- Design and train NLP classification and semantic similarity models using Scikit-learn, PyTorch, and Transformers.
+- Build production REST APIs in FastAPI or Flask to serve ML inference and LLM workflows.
+- Evaluate model precision, recall, and F1 scores while preventing data leakage and keyword bias.
+- Collaborate with product managers and data engineers on scalable deployment pipelines.
+
+Required Qualifications
+- Bachelor's degree in Computer Science, Data Science, or related field.
+- 2+ years of hands-on experience in Python, Machine Learning, NLP, and SQL.
+- Experience with Scikit-learn, PyTorch, Transformers, and REST API development.
+- Strong problem solving and technical documentation skills.
+
+Preferred Qualifications
+- Experience with Docker, FastAPI, LLMs, RAG, and Sentence Transformers.
+- Familiarity with AWS or GCP cloud deployments.

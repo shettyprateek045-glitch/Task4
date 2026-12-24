@@ -1,0 +1,15 @@
+Data Analyst (SQL & Business Intelligence)
+Location: New York / Hybrid
+
+Responsibilities
+- Write complex SQL queries across Snowflake and BigQuery to analyze customer funnels and retention.
+- Build interactive Power BI and Tableau dashboards for executive KPI reporting.
+- Clean and reconcile financial datasets using Python Pandas and Microsoft Excel.
+
+Required Qualifications
+- Bachelor's degree in Mathematics, Economics, Analytics, or related discipline.
+- 2+ years of professional experience in SQL, Microsoft Excel, Data Visualization, and Power BI or Tableau.
+- Strong analytical thinking and communication skills.
+
+Preferred Qualifications
+- Experience with Python, Pandas, dbt, and A/B Testing.

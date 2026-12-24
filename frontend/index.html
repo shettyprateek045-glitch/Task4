@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TalentPulse AI — Resume Screening & Semantic Job Matcher</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%2322d3ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='800' font-size='28'%3ETP%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">TP</div>
+      <div>
+        <div class="brand-title">TalentPulse AI</div>
+        <div class="brand-sub">ML Role Classifier · Semantic Resume &amp; Job Matcher</div>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" role="tablist" aria-label="Primary Views">
+      <button class="nav-tab active" data-tab="studio" role="tab" aria-selected="true">Matcher Studio</button>
+      <button class="nav-tab" data-tab="bulk" role="tab" aria-selected="false">Recruiter Bulk Screener</button>
+      <button class="nav-tab" data-tab="multi" role="tab" aria-selected="false">Multi-JD Compare</button>
+      <button class="nav-tab" data-tab="lab" role="tab" aria-selected="false">ML Model Lab</button>
+      <button class="nav-tab" data-tab="history" role="tab" aria-selected="false">Saved History</button>
+    </nav>
+
+    <div class="topbar-meta">
+      <span id="healthSemanticBadge" class="status-pill" title="Active semantic embedding backend">Semantic: Loading…</span>
+      <span id="healthLlmBadge" class="status-pill" title="Active LLM reasoning engine">LLM: Checking…</span>
+      <button id="themeToggleBtn" class="icon-btn" title="Toggle Dark/Light Theme" aria-label="Toggle Theme">◐</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="toastBanner" class="toast hidden" role="alert"></div>
+
+    <!-- TAB 1: MATCHER STUDIO -->
+    <section id="tab-studio" class="tab-panel active">
+      <!-- 3-Step Pipeline Indicator (Mirrors Reference Workflow) -->
+      <div class="pipeline-bar">
+        <div id="pipeStep1" class="pipe-step active">
+          <span class="pipe-num">1</span>
+          <div>
+            <div class="pipe-title">Upload Resume</div>
+            <div class="pipe-desc">PDF, DOCX, TXT, or Scanned Image (OCR)</div>
+          </div>
+        </div>
+        <div class="pipe-arrow">→</div>
+        <div id="pipeStep2" class="pipe-step">
+          <span class="pipe-num">2</span>
+          <div>
+            <div class="pipe-title">Predict Job Category</div>
+            <div class="pipe-desc">TF-IDF + Calibrated LinearSVC</div>
+          </div>
+        </div>
+        <div class="pipe-arrow">→</div>
+        <div id="pipeStep3" class="pipe-step">
+          <span class="pipe-num">3</span>
+          <div>
+            <div class="pipe-title">Match JD &amp; AI Coaching</div>
+            <div class="pipe-desc">Hybrid Score, Verdict &amp; Report</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="studio-grid">
+        <!-- LEFT COLUMN: INPUTS -->
+        <div class="studio-inputs">
+          <!-- STEP 1: RESUME UPLOAD -->
+          <article class="card">
+            <div class="card-head">
+              <h2><span class="step-tag">Step 1</span> Resume Ingestion</h2>
+              <div class="head-actions">
+                <select id="sampleResumeSelect" class="select-sm" aria-label="Load sample resume">
+                  <option value="">Load sample resume…</option>
+                </select>
+                <button id="togglePasteResumeBtn" class="btn-ghost btn-sm" type="button">Paste Text</button>
+              </div>
+            </div>
+
+            <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Upload PDF, DOCX, TXT, or image resume">
+              <input id="resumeFileInput" type="file" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp" hidden />
+              <div class="drop-icon">📄</div>
+              <div class="drop-title">Drag &amp; drop resume here or <span class="link-accent">browse files</span></div>
+              <div class="drop-sub">Supports PDF, DOCX, TXT &amp; scanned images/PDFs (automatic Windows OCR fallback)</div>
+            </div>
+
+            <div id="pasteResumeBox" class="paste-box hidden">
+              <textarea id="resumeTextInput" rows="6" placeholder="Paste raw resume text here for instant parsing and classification…"></textarea>
+              <div class="paste-actions">
+                <button id="parsePastedBtn" class="btn-secondary btn-sm" type="button">Parse Pasted Resume</button>
+              </div>
+            </div>
+
+            <div id="resumeLoading" class="loading-row hidden">
+              <span class="spinner"></span>
+              <span>Extracting text, running NLP skill taxonomy &amp; predicting job category…</span>
+            </div>
+
+            <div id="uploadedFileCard" class="file-chip hidden">
+              <div class="file-chip-info">
+                <span class="file-badge" id="fileMethodBadge">PDF</span>
+                <div>
+                  <div class="file-name" id="uploadedFileName">resume.pdf</div>
+                  <div class="file-meta" id="uploadedFileMeta">0 words · 1 page</div>
+                </div>
+              </div>
+              <div class="file-chip-actions">
+                <button id="replaceResumeBtn" class="btn-ghost btn-sm" type="button">Replace</button>
+                <button id="removeResumeBtn" class="btn-danger-ghost btn-sm" type="button">Remove</button>
+              </div>
+            </div>
+
+            <!-- Structured Extracted Snapshot -->
+            <div id="extractedProfileBox" class="extracted-box hidden">
+              <div id="integrityStep1Card" class="integrity-card clean">
+                <div class="integrity-head">
+                  <span id="integrityVerdictBadge" class="integrity-badge clean">Verified Authentic</span>
+                  <span id="integrityScoreText" class="integrity-score">Authenticity: 100/100</span>
+                </div>
+                <div id="integritySummaryLine" class="integrity-summary">No hidden white-mark text, prompt injections, or fake template placeholders detected.</div>
+                <ul id="integrityFlagsList" class="integrity-flags hidden"></ul>
+                <div id="hiddenTextRevealBox" class="hidden-reveal hidden">
+                  <div class="hidden-reveal-title">Quarantined Hidden / White-Mark Content (Excluded from Scoring):</div>
+                  <div id="hiddenTextItems"></div>
+                  <div id="forensicOverlayWrap" class="forensic-img-wrap hidden">
+                    <div class="muted-label" style="margin:8px 0 4px;">Visual Page Forensics (Red boxes mark hidden white-on-white regions):</div>
+                    <img id="forensicOverlayImg" class="forensic-img" alt="PDF White-Mark Visual Forensics" />
+                  </div>
+                </div>
+                <div id="editabilityMetaLine" class="editability-line"></div>
+              </div>
+
+              <div id="atsQuickStrip" class="ats-quick-strip"></div>
+
+              <div class="subhead" style="margin-top:12px;">Extracted Candidate Profile</div>
+              <div class="kv-grid" id="candidateMetaGrid"></div>
+              <div class="subhead-sm">Technical Skills (<span id="techSkillCount">0</span>)</div>
+              <div id="candidateTechSkills" class="pill-wrap"></div>
+              <div class="subhead-sm">Soft Skills &amp; Certifications</div>
+              <div id="candidateSoftCerts" class="pill-wrap"></div>
+            </div>
+          </article>
+
+          <!-- STEP 2: ML CATEGORY PREDICTION -->
+          <article id="rolePredictionCard" class="card hidden">
+            <div class="card-head">
+              <h2><span class="step-tag">Step 2</span> ML Role Prediction</h2>
+              <span class="muted-tag" id="classifierModelTag">LinearSVC (TF-IDF)</span>
+            </div>
+            <div class="pred-hero">
+              <div>
+                <div class="muted-label">Best-Fit Domain</div>
+                <div id="predictedCategoryTitle" class="pred-category">—</div>
+              </div>
+              <div class="pred-conf-box">
+                <div id="predictedConfidence" class="pred-conf">0%</div>
+                <div class="muted-label">Model Confidence</div>
+              </div>
+            </div>
+            <div class="subhead-sm">Recommended Job Roles for Candidate</div>
+            <div id="recommendedRolesList" class="roles-list"></div>
+          </article>
+
+          <!-- STEP 3: JOB DESCRIPTION INPUT -->
+          <article class="card">
+            <div class="card-head">
+              <h2><span class="step-tag">Step 3</span> Target Job Description</h2>
+              <select id="sampleJdSelect" class="select-sm" aria-label="Load sample job description">
+                <option value="">Load sample JD…</option>
+              </select>
+            </div>
+
+            <div class="field-row">
+              <label for="jobTitleInput" class="field-label">Role Title (optional override)</label>
+              <input id="jobTitleInput" type="text" class="text-input" placeholder="e.g., Machine Learning Engineer (auto-detected if blank)" />
+            </div>
+
+            <div class="field-row">
+              <label for="jobDescInput" class="field-label">Paste Job Description</label>
+              <textarea id="jobDescInput" rows="8" placeholder="Paste required skills, responsibilities, years of experience, and education requirements…"></textarea>
+            </div>
+
+            <details class="advanced-drawer">
+              <summary>Scoring Weights &amp; AI Options</summary>
+              <div class="weights-grid">
+                <label><span>Skills (<strong id="wSkillsVal">45</strong>%)</span>
+                  <input id="wSkills" type="range" min="10" max="70" value="45" />
+                </label>
+                <label><span>Semantic (<strong id="wSemanticVal">25</strong>%)</span>
+                  <input id="wSemantic" type="range" min="10" max="60" value="25" />
+                </label>
+                <label><span>Experience (<strong id="wExpVal">15</strong>%)</span>
+                  <input id="wExp" type="range" min="0" max="40" value="15" />
+                </label>
+                <label><span>Education (<strong id="wEduVal">15</strong>%)</span>
+                  <input id="wEdu" type="range" min="0" max="40" value="15" />
+                </label>
+              </div>
+              <label class="checkbox-row">
+                <input id="skipLlmToggle" type="checkbox" />
+                <span>Fast offline mode (skip external LLM call, use deterministic NLP coaching)</span>
+              </label>
+            </details>
+
+            <button id="analyzeBtn" class="btn-primary btn-block" type="button">
+              <span id="analyzeBtnText">Analyze Compatibility &amp; Generate AI Report</span>
+            </button>
+          </article>
+        </div>
+
+        <!-- RIGHT COLUMN: MATCH RESULTS DASHBOARD -->
+        <div class="studio-results">
+          <div id="resultsEmptyState" class="card empty-state">
+            <div class="empty-illustration">🎯</div>
+            <h3>Ready for AI Resume &amp; Job Matching</h3>
+            <p>
+              Upload a PDF/DOCX resume in <strong>Step 1</strong>, review the ML category prediction in
+              <strong>Step 2</strong>, and paste a job description in <strong>Step 3</strong> to get an explainable
+              hybrid score, skill gap breakdown, and grounded LLM resume coaching.
+            </p>
+            <button id="quickDemoBtn" class="btn-secondary" type="button">Run Quick Demo (Sample Resume + JD)</button>
+
+            <div class="advantage-grid">
+              <div class="adv-card">
+                <div class="adv-title">Beyond "Match Score Illusion"</div>
+                <div class="adv-body">Commercial ATS sites hide behind one black-box percentage. We show exact weighted sub-scores, raw neural cosine, and adjustable recruiter sliders.</div>
+              </div>
+              <div class="adv-card">
+                <div class="adv-title">Immune to Keyword Stuffing &amp; White-Marks</div>
+                <div class="adv-body">Skills must be backed by Experience/Projects context; white-on-white prompt injections and fake templates are quarantined and rejected.</div>
+              </div>
+              <div class="adv-card">
+                <div class="adv-title">Zero Paywall + Bulk Recruiter Screener</div>
+                <div class="adv-body">Includes Jobscan-style ATS parseability diagnostics, Resume-Worded bullet impact audits, Multi-JD ranking, and Bulk HR Candidate Screening.</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="resultsLoadingState" class="card empty-state hidden">
+            <div class="spinner lg"></div>
+            <h3>Analyzing Resume Against Job Requirements…</h3>
+            <p>Running semantic embeddings, skill taxonomy alignment, and AI resume coaching.</p>
+          </div>
+
+          <div id="resultsDashboard" class="results-stack hidden">
+            <!-- Hero Score & Verdict Card -->
+            <article class="card verdict-card">
+              <div class="verdict-top">
+                <div class="gauge-wrap">
+                  <svg class="gauge-svg" viewBox="0 0 120 120">
+                    <circle class="gauge-bg" cx="60" cy="60" r="50" />
+                    <circle id="gaugeProgress" class="gauge-fg" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="314.16" />
+                  </svg>
+                  <div class="gauge-center">
+                    <div id="overallScoreNum" class="gauge-num">0%</div>
+                    <div class="gauge-sub">Match</div>
+                  </div>
+                </div>
+
+                <div class="verdict-summary">
+                  <div class="verdict-badges">
+                    <span id="verdictPill" class="verdict-pill">Partial Match</span>
+                    <span id="aiSourcePill" class="muted-tag">LLM</span>
+                  </div>
+                  <h2 id="resultJobTitle">Target Job Role</h2>
+                  <div id="resultIntegrityAlert" class="result-fraud-alert hidden"></div>
+                  <p id="executiveSummaryText" class="exec-summary"></p>
+                  <div id="atsHealthNote" class="ats-note"></div>
+                </div>
+              </div>
+
+              <div class="export-bar">
+                <button id="copyReportBtn" class="btn-ghost btn-sm" type="button">📋 Copy Summary</button>
+                <button class="btn-ghost btn-sm export-btn" data-format="pdf" type="button">⬇ PDF Report</button>
+                <button class="btn-ghost btn-sm export-btn" data-format="md" type="button">⬇ Markdown</button>
+                <button class="btn-ghost btn-sm export-btn" data-format="html" type="button">⬇ HTML</button>
+                <button class="btn-ghost btn-sm export-btn" data-format="json" type="button">⬇ JSON</button>
+              </div>
+            </article>
+
+            <!-- 4 Sub-Score Pillars -->
+            <article class="card">
+              <h3>Transparent Scoring Breakdown</h3>
+              <div id="subScoresGrid" class="subscores-grid"></div>
+              <div class="align-compare-grid">
+                <div class="align-box">
+                  <div class="muted-label">Experience Alignment</div>
+                  <div id="expAlignmentText" class="align-val">—</div>
+                </div>
+                <div class="align-box">
+                  <div class="muted-label">Education &amp; Certifications</div>
+                  <div id="eduAlignmentText" class="align-val">—</div>
+                </div>
+              </div>
+            </article>
+
+            <!-- Skills & Keyword Matrix -->
+            <article class="card">
+              <h3>Skill &amp; Keyword Gap Analysis</h3>
+              <div class="skill-section">
+                <div class="skill-label text-green">✓ Matched Required Skills</div>
+                <div id="matchedRequiredPills" class="pill-wrap"></div>
+              </div>
+              <div class="skill-section">
+                <div class="skill-label text-cyan">≈ Related / Transferable Skills (Semantic Partial Credit)</div>
+                <div id="relatedRequiredPills" class="pill-wrap"></div>
+              </div>
+              <div class="skill-section">
+                <div class="skill-label text-red">✕ Missing Required Skills</div>
+                <div id="missingRequiredPills" class="pill-wrap"></div>
+              </div>
+              <div class="skill-section split-2">
+                <div>
+                  <div class="skill-label text-amber">Preferred / Soft Skill Gaps</div>
+                  <div id="missingPrefPills" class="pill-wrap"></div>
+                </div>
+                <div>
+                  <div class="skill-label">Recommended ATS Keywords</div>
+                  <div id="atsKeywordPills" class="pill-wrap"></div>
+                </div>
+              </div>
+              <div class="skill-section">
+                <div class="skill-label">✓ Skills Verified Inside Experience/Projects Context vs Listed Only</div>
+                <div id="contextVerifiedPills" class="pill-wrap"></div>
+              </div>
+            </article>
+
+            <!-- ATS Parseability & Impact Quality + Highlighted Resume -->
+            <article class="card">
+              <div class="card-head">
+                <h3>ATS Parseability &amp; Recruiter Impact Audit</h3>
+                <span id="atsReadinessBadge" class="muted-tag">Readiness: 100/100</span>
+              </div>
+              <div id="impactStatsRow" class="lab-stats-grid" style="margin-bottom:12px;"></div>
+              <div id="atsChecksGrid" class="ats-checks-grid"></div>
+              <details class="advanced-drawer" style="margin-top:12px;margin-bottom:0;">
+                <summary>View Sanitized ATS-Parsed Resume (Matched Keywords Highlighted)</summary>
+                <pre id="highlightedResumeView" class="highlighted-resume"></pre>
+              </details>
+            </article>
+
+            <!-- Grounded AI Coaching -->
+            <article class="card">
+              <div class="card-head">
+                <h3>AI Resume Coach &amp; Improvement Plan</h3>
+                <span id="aiModelUsedTag" class="muted-tag"></span>
+              </div>
+              <div class="coaching-grid">
+                <div>
+                  <div class="subhead-sm text-green">Verified Candidate Strengths</div>
+                  <ul id="strengthsList" class="clean-list"></ul>
+                </div>
+                <div>
+                  <div class="subhead-sm text-amber">Critical Gaps &amp; Impact</div>
+                  <ul id="gapsList" class="clean-list"></ul>
+                </div>
+              </div>
+
+              <div class="subhead-sm" style="margin-top: 16px;">Tailored Resume Improvements &amp; Bullet Rewrites</div>
+              <div id="suggestionsList" class="suggestions-list"></div>
+
+              <div class="subhead-sm" style="margin-top: 16px;">Targeted Interview Prep Questions</div>
+              <ul id="interviewQuestionsList" class="clean-list"></ul>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: RECRUITER BULK SCREENER -->
+    <section id="tab-bulk" class="tab-panel">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Recruiter Bulk Resume Screening &amp; Shortlist Leaderboard</h2>
+            <p class="muted-desc">Screen an entire inbox of PDF/DOCX/OCR resumes against one Job Description—automatically ranking top talent and quarantining white-mark/fake resumes.</p>
+          </div>
+          <div class="head-actions">
+            <select id="bulkSampleJdSelect" class="select-sm" aria-label="Load sample JD for bulk screening">
+              <option value="">Load sample JD…</option>
+            </select>
+            <button id="screenAllSamplesBtn" class="btn-secondary btn-sm" type="button">Screen All 7 Sample Resumes</button>
+          </div>
+        </div>
+
+        <div class="bulk-inputs-grid">
+          <div>
+            <label class="field-label" for="bulkJdInput">Target Job Description</label>
+            <textarea id="bulkJdInput" rows="7" placeholder="Paste target job requirements for screening multiple candidates…"></textarea>
+          </div>
+          <div>
+            <label class="field-label" for="bulkFilesInput">Upload Multiple Candidate Resumes (PDF, DOCX, TXT, PNG, JPG)</label>
+            <div id="bulkDropZone" class="drop-zone" tabindex="0" role="button">
+              <input id="bulkFilesInput" type="file" multiple accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp" hidden />
+              <div class="drop-icon">📥</div>
+              <div class="drop-title">Drop multiple resumes or <span class="link-accent">select batch</span></div>
+              <div id="bulkSelectedCount" class="drop-sub">0 custom files selected (or click "Screen All 7 Sample Resumes")</div>
+            </div>
+            <button id="runBulkScreenBtn" class="btn-primary btn-block" style="margin-top:10px;" type="button">Screen Uploaded Batch</button>
+          </div>
+        </div>
+      </article>
+
+      <div id="bulkResultsWrap" class="hidden" style="margin-top:18px;">
+        <div id="bulkKpiRow" class="lab-stats-grid"></div>
+        <article class="card">
+          <h3>Candidate Ranking &amp; Quarantine Matrix</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Rank</th>
+                  <th>Candidate / File</th>
+                  <th>Predicted Domain</th>
+                  <th>Match Score</th>
+                  <th>Authenticity</th>
+                  <th>ATS Readiness</th>
+                  <th>Status Bucket</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="bulkLeaderboardBody"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 3: MULTI-JD COMPARE -->
+    <section id="tab-multi" class="tab-panel">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Compare One Resume Against Multiple Job Descriptions</h2>
+            <p class="muted-desc">Uses your active resume from Matcher Studio (or load a sample resume first) and ranks multiple roles side-by-side.</p>
+          </div>
+          <div class="head-actions">
+            <button id="loadThreeSampleJdsBtn" class="btn-secondary btn-sm" type="button">Load 3 Sample JDs</button>
+            <button id="addMultiJdBtn" class="btn-ghost btn-sm" type="button">+ Add JD</button>
+          </div>
+        </div>
+
+        <div id="multiResumeBanner" class="banner-info">Active Resume: <strong id="multiActiveResumeLabel">None loaded yet — upload or pick a sample in Matcher Studio.</strong></div>
+
+        <div id="multiJdInputsList" class="multi-jd-grid"></div>
+
+        <div class="multi-actions">
+          <button id="runMultiCompareBtn" class="btn-primary" type="button">Run Multi-JD Comparison</button>
+        </div>
+      </article>
+
+      <div id="multiResultsWrap" class="hidden" style="margin-top: 20px;">
+        <article class="card">
+          <h3>Ranked Job Compatibility Matrix</h3>
+          <div id="multiComparisonCards" class="multi-results-grid"></div>
+        </article>
+        <article id="multiTopAiCard" class="card" style="margin-top: 16px;">
+          <h3>AI Coaching for Best-Fitting Role</h3>
+          <p id="multiTopExecSummary" class="exec-summary"></p>
+          <div id="multiTopSuggestions" class="suggestions-list"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 3: ML MODEL LAB -->
+    <section id="tab-lab" class="tab-panel">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>ML Category Classifier Benchmark (LinearSVC vs Random Forest vs KNN)</h2>
+            <p class="muted-desc">Reproducible 5-fold cross-validation &amp; held-out test split on our multi-domain resume corpus using sublinear TF-IDF (1–2 n-grams).</p>
+          </div>
+          <button id="retrainModelBtn" class="btn-secondary btn-sm" type="button">Retrain &amp; Benchmark</button>
+        </div>
+
+        <div id="labSummaryStats" class="lab-stats-grid"></div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>Held-Out Test Accuracy</th>
+                <th>Macro F1</th>
+                <th>Weighted F1</th>
+                <th>5-Fold CV Mean ± Std</th>
+              </tr>
+            </thead>
+            <tbody id="benchmarkTableBody"></tbody>
+          </table>
+        </div>
+
+        <h3 style="margin-top: 22px;">Per-Category Precision, Recall &amp; F1 Score</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Job Category</th>
+                <th>Precision</th>
+                <th>Recall</th>
+                <th>F1 Score</th>
+                <th>Test Support</th>
+              </tr>
+            </thead>
+            <tbody id="categoryMetricsBody"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <!-- TAB 4: SAVED HISTORY -->
+    <section id="tab-history" class="tab-panel">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Saved Analysis History (SQLite)</h2>
+            <p class="muted-desc">Reload any previous single-JD or multi-JD match report directly into the dashboard.</p>
+          </div>
+          <button id="refreshHistoryBtn" class="btn-ghost btn-sm" type="button">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Time (UTC)</th>
+                <th>Candidate</th>
+                <th>Predicted Role</th>
+                <th>Target Job</th>
+                <th>Score</th>
+                <th>Verdict</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>

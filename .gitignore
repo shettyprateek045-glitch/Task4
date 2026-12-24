@@ -1,0 +1,25 @@
+# Environment & Secrets
+.env
+*.env.local
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Local SQLite database & uploads
+data/matcher.db
+data/uploads/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+
+# Generated test artifacts / logs
+.coverage
+htmlcov/
+*.log

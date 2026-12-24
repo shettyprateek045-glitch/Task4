@@ -1,0 +1,117 @@
+{
+  "trained_at": "2026-12-24T14:33:22.637902+00:00",
+  "dataset_size": 360,
+  "train_size": 280,
+  "test_size": 80,
+  "num_categories": 10,
+  "categories": [
+    "Data Science & Machine Learning",
+    "Backend Python Engineering",
+    "Frontend & UI Engineering",
+    "Full Stack Web Development",
+    "Data Analytics & BI",
+    "DevOps & Cloud Engineering",
+    "Human Resources & Talent Acquisition",
+    "Cybersecurity & Network Security",
+    "Mobile App Development",
+    "Product & Project Management"
+  ],
+  "winning_model": "LinearSVC",
+  "vectorizer": {
+    "type": "TfidfVectorizer",
+    "ngram_range": [
+      1,
+      2
+    ],
+    "sublinear_tf": true,
+    "vocabulary_size": 4195
+  },
+  "benchmark": [
+    {
+      "model": "LinearSVC",
+      "test_accuracy": 100.0,
+      "macro_f1": 100.0,
+      "weighted_f1": 100.0,
+      "cv_mean_accuracy": 99.72,
+      "cv_std": 0.56
+    },
+    {
+      "model": "KNN",
+      "test_accuracy": 100.0,
+      "macro_f1": 100.0,
+      "weighted_f1": 100.0,
+      "cv_mean_accuracy": 98.89,
+      "cv_std": 1.04
+    },
+    {
+      "model": "Random Forest",
+      "test_accuracy": 96.25,
+      "macro_f1": 96.24,
+      "weighted_f1": 96.24,
+      "cv_mean_accuracy": 96.94,
+      "cv_std": 1.62
+    }
+  ],
+  "category_metrics": {
+    "Backend Python Engineering": {
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1_score": 100.0,
+      "support": 8
+    },
+    "Cybersecurity & Network Security": {
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1_score": 100.0,
+      "support": 8
+    },
+    "Data Analytics & BI": {
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1_score": 100.0,
+      "support": 8
+    },
+    "Data Science & Machine Learning": {
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1_score": 100.0,
+      "support": 8
+    },
+    "DevOps & Cloud Engineering": {
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1_score": 100.0,
+      "support": 8
+    },
+    "Frontend & UI Engineering": {
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1_score": 100.0,
+      "support": 8
+    },
+    "Full Stack Web Development": {
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1_score": 100.0,
+      "support": 8
+    },
+    "Human Resources & Talent Acquisition": {
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1_score": 100.0,
+      "support": 8
+    },
+    "Mobile App Development": {
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1_score": 100.0,
+      "support": 8
+    },
+    "Product & Project Management": {
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1_score": 100.0,
+      "support": 8
+    }
+  }
+}

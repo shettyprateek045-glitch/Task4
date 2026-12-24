@@ -1,0 +1,19 @@
+Priya Nair
+priya.nair@datainsights.org | +1-312-555-0177 | Chicago, IL
+
+Summary
+Data Analyst with 4 years of experience turning Snowflake and SQL data into executive Power BI and Tableau dashboards.
+
+Skills
+SQL, Microsoft Excel, Power BI, Tableau, Python, Pandas, Data Visualization, ETL, KPI Reporting, A/B Testing, Snowflake
+
+Experience
+Senior Data Analyst, RetailMetrics Corp (Feb 2021 - Present)
+- Built automated SQL and Pandas ETL reporting pipelines saving 12 hours weekly.
+- Delivered Power BI retention dashboards guiding pricing experiments.
+
+Education
+B.S. in Applied Mathematics & Analytics (2020)
+
+Certifications
+Microsoft Certified: Power BI Data Analyst Associate

@@ -32,14 +32,21 @@ _ROLE_TITLES: dict[str, list[str]] = {
 
 
 def _ensure_loaded() -> tuple[dict[str, Any], dict[str, Any]]:
-    """Load the persisted classifier artifact and benchmark metrics into memory."""
+    """Load the persisted classifier artifact and benchmark metrics (retraining cleanly on version mismatch)."""
     with _LOCK:
         if _CACHE["artifact"] is None or _CACHE["metrics"] is None:
-            if not ARTIFACT_PATH.exists() or not METRICS_PATH.exists():
+            artifact = None
+            metrics = None
+            if ARTIFACT_PATH.exists() and METRICS_PATH.exists():
+                try:
+                    metrics = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
+                    artifact = joblib.load(ARTIFACT_PATH)
+                except Exception:
+                    artifact = None
+                    metrics = None
+            if artifact is None or metrics is None:
                 metrics = train_and_benchmark(force_regenerate=False)
-            else:
-                metrics = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
-            artifact = joblib.load(ARTIFACT_PATH)
+                artifact = joblib.load(ARTIFACT_PATH)
             _CACHE["artifact"] = artifact
             _CACHE["metrics"] = metrics
         return _CACHE["artifact"], _CACHE["metrics"]

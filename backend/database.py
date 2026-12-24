@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -22,27 +23,32 @@ def get_db_path() -> Path:
 
 
 def init_db(db_path: Path | None = None) -> Path:
-    """Ensure the SQLite history table exists."""
+    """Ensure the SQLite history table exists, falling back to temp dir if workspace is read-only."""
     target = db_path or get_db_path()
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(str(target)) as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS analyses (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                created_at TEXT NOT NULL,
-                candidate_name TEXT NOT NULL,
-                resume_filename TEXT NOT NULL,
-                predicted_category TEXT NOT NULL,
-                job_title TEXT NOT NULL,
-                overall_score REAL NOT NULL,
-                verdict TEXT NOT NULL,
-                mode TEXT NOT NULL DEFAULT 'single',
-                payload_json TEXT NOT NULL
-            )
-            """
-        )
-        conn.commit()
+    for candidate in (target, Path(tempfile.gettempdir()) / "talentpulse_matcher.db"):
+        try:
+            candidate.parent.mkdir(parents=True, exist_ok=True)
+            with sqlite3.connect(str(candidate)) as conn:
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS analyses (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        created_at TEXT NOT NULL,
+                        candidate_name TEXT NOT NULL,
+                        resume_filename TEXT NOT NULL,
+                        predicted_category TEXT NOT NULL,
+                        job_title TEXT NOT NULL,
+                        overall_score REAL NOT NULL,
+                        verdict TEXT NOT NULL,
+                        mode TEXT NOT NULL DEFAULT 'single',
+                        payload_json TEXT NOT NULL
+                    )
+                    """
+                )
+                conn.commit()
+            return candidate
+        except Exception:
+            continue
     return target
 
 

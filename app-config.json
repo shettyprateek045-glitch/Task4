@@ -1,0 +1,5 @@
+{
+  "command": "python3 -u -m backend.app",
+  "build_path": ".",
+  "stack": "python_3_9"
+}

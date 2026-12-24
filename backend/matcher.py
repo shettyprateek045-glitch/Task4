@@ -21,13 +21,8 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
-from safetensors import safe_open
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
-from tokenizers import Tokenizer
 
 from backend.resume_parser import DEGREE_RANK
 from backend.skill_extractor import find_related_skills, normalize_skill_name
@@ -46,133 +41,131 @@ VERDICT_THRESHOLDS = {
 }
 
 
-class _BertSelfAttention(nn.Module):
-    def __init__(self, hidden_size: int, num_heads: int) -> None:
-        super().__init__()
-        self.num_heads = num_heads
-        self.head_dim = hidden_size // num_heads
-        self.query = nn.Linear(hidden_size, hidden_size)
-        self.key = nn.Linear(hidden_size, hidden_size)
-        self.value = nn.Linear(hidden_size, hidden_size)
+def _build_pytorch_minilm(snapshot_dir: Path) -> Any:
+    """Lazy-build the 6-layer MiniLM BERT embedder (requires torch, safetensors, tokenizers)."""
+    import torch
+    import torch.nn as nn
+    import torch.nn.functional as F
+    from safetensors import safe_open
+    from tokenizers import Tokenizer
 
-    def forward(self, hidden: torch.Tensor, attn_bias: torch.Tensor) -> torch.Tensor:
-        bsz, seq_len, dim = hidden.shape
-        q = self.query(hidden).view(bsz, seq_len, self.num_heads, self.head_dim).transpose(1, 2)
-        k = self.key(hidden).view(bsz, seq_len, self.num_heads, self.head_dim).transpose(1, 2)
-        v = self.value(hidden).view(bsz, seq_len, self.num_heads, self.head_dim).transpose(1, 2)
+    class _BertSelfAttention(nn.Module):
+        def __init__(self, hidden_size: int, num_heads: int) -> None:
+            super().__init__()
+            self.num_heads = num_heads
+            self.head_dim = hidden_size // num_heads
+            self.query = nn.Linear(hidden_size, hidden_size)
+            self.key = nn.Linear(hidden_size, hidden_size)
+            self.value = nn.Linear(hidden_size, hidden_size)
 
-        scores = torch.matmul(q, k.transpose(-1, -2)) / math.sqrt(self.head_dim)
-        scores = scores + attn_bias
-        probs = F.softmax(scores, dim=-1)
-        ctx = torch.matmul(probs, v)
-        return ctx.transpose(1, 2).contiguous().view(bsz, seq_len, dim)
+        def forward(self, hidden: torch.Tensor, attn_bias: torch.Tensor) -> torch.Tensor:
+            bsz, seq_len, dim = hidden.shape
+            q = self.query(hidden).view(bsz, seq_len, self.num_heads, self.head_dim).transpose(1, 2)
+            k = self.key(hidden).view(bsz, seq_len, self.num_heads, self.head_dim).transpose(1, 2)
+            v = self.value(hidden).view(bsz, seq_len, self.num_heads, self.head_dim).transpose(1, 2)
 
+            scores = torch.matmul(q, k.transpose(-1, -2)) / math.sqrt(self.head_dim)
+            scores = scores + attn_bias
+            probs = F.softmax(scores, dim=-1)
+            ctx = torch.matmul(probs, v)
+            return ctx.transpose(1, 2).contiguous().view(bsz, seq_len, dim)
 
-class _BertLayer(nn.Module):
-    def __init__(self, hidden_size: int, num_heads: int, intermediate_size: int, eps: float) -> None:
-        super().__init__()
-        self.attention_self = _BertSelfAttention(hidden_size, num_heads)
-        self.attention_out_dense = nn.Linear(hidden_size, hidden_size)
-        self.attention_out_ln = nn.LayerNorm(hidden_size, eps=eps)
-        self.inter_dense = nn.Linear(hidden_size, intermediate_size)
-        self.out_dense = nn.Linear(intermediate_size, hidden_size)
-        self.out_ln = nn.LayerNorm(hidden_size, eps=eps)
+    class _BertLayer(nn.Module):
+        def __init__(self, hidden_size: int, num_heads: int, intermediate_size: int, eps: float) -> None:
+            super().__init__()
+            self.attention_self = _BertSelfAttention(hidden_size, num_heads)
+            self.attention_out_dense = nn.Linear(hidden_size, hidden_size)
+            self.attention_out_ln = nn.LayerNorm(hidden_size, eps=eps)
+            self.inter_dense = nn.Linear(hidden_size, intermediate_size)
+            self.out_dense = nn.Linear(intermediate_size, hidden_size)
+            self.out_ln = nn.LayerNorm(hidden_size, eps=eps)
 
-    def forward(self, x: torch.Tensor, attn_bias: torch.Tensor) -> torch.Tensor:
-        attn_out = self.attention_self(x, attn_bias)
-        x = self.attention_out_ln(x + self.attention_out_dense(attn_out))
-        ff = F.gelu(self.inter_dense(x))
-        x = self.out_ln(x + self.out_dense(ff))
-        return x
+        def forward(self, x: torch.Tensor, attn_bias: torch.Tensor) -> torch.Tensor:
+            attn_out = self.attention_self(x, attn_bias)
+            x = self.attention_out_ln(x + self.attention_out_dense(attn_out))
+            ff = F.gelu(self.inter_dense(x))
+            x = self.out_ln(x + self.out_dense(ff))
+            return x
 
+    class _MiniLMEmbedder(nn.Module):
+        def __init__(self, snap_dir: Path) -> None:
+            super().__init__()
+            cfg = json.loads((snap_dir / "config.json").read_text(encoding="utf-8"))
+            hidden = int(cfg["hidden_size"])
+            heads = int(cfg["num_attention_heads"])
+            inter = int(cfg["intermediate_size"])
+            layers = int(cfg["num_hidden_layers"])
+            eps = float(cfg.get("layer_norm_eps", 1e-12))
+            vocab = int(cfg["vocab_size"])
+            max_pos = int(cfg["max_position_embeddings"])
+            type_vocab = int(cfg.get("type_vocab_size", 2))
 
-class _MiniLMEmbedder(nn.Module):
-    """Exact 6-layer MiniLM BERT embedder loaded directly from safetensors."""
+            self.word_embeddings = nn.Embedding(vocab, hidden)
+            self.position_embeddings = nn.Embedding(max_pos, hidden)
+            self.token_type_embeddings = nn.Embedding(type_vocab, hidden)
+            self.emb_ln = nn.LayerNorm(hidden, eps=eps)
+            self.layers = nn.ModuleList(
+                [_BertLayer(hidden, heads, inter, eps) for _ in range(layers)]
+            )
+            self._load_safetensors(snap_dir / "model.safetensors")
+            self.eval()
+            self.tokenizer = Tokenizer.from_file(str(snap_dir / "tokenizer.json"))
+            self.tokenizer.enable_truncation(max_length=512)
+            self.tokenizer.enable_padding(length=None)
 
-    def __init__(self, snapshot_dir: Path) -> None:
-        super().__init__()
-        cfg = json.loads((snapshot_dir / "config.json").read_text(encoding="utf-8"))
-        hidden = int(cfg["hidden_size"])
-        heads = int(cfg["num_attention_heads"])
-        inter = int(cfg["intermediate_size"])
-        layers = int(cfg["num_hidden_layers"])
-        eps = float(cfg.get("layer_norm_eps", 1e-12))
-        vocab = int(cfg["vocab_size"])
-        max_pos = int(cfg["max_position_embeddings"])
-        type_vocab = int(cfg.get("type_vocab_size", 2))
+        def _load_safetensors(self, path: Path) -> None:
+            with safe_open(str(path), framework="pt", device="cpu") as f:
+                sd = {
+                    "word_embeddings.weight": f.get_tensor("embeddings.word_embeddings.weight"),
+                    "position_embeddings.weight": f.get_tensor("embeddings.position_embeddings.weight"),
+                    "token_type_embeddings.weight": f.get_tensor("embeddings.token_type_embeddings.weight"),
+                    "emb_ln.weight": f.get_tensor("embeddings.LayerNorm.weight"),
+                    "emb_ln.bias": f.get_tensor("embeddings.LayerNorm.bias"),
+                }
+                for i in range(len(self.layers)):
+                    p = f"encoder.layer.{i}"
+                    lp = f"layers.{i}"
+                    sd[f"{lp}.attention_self.query.weight"] = f.get_tensor(f"{p}.attention.self.query.weight")
+                    sd[f"{lp}.attention_self.query.bias"] = f.get_tensor(f"{p}.attention.self.query.bias")
+                    sd[f"{lp}.attention_self.key.weight"] = f.get_tensor(f"{p}.attention.self.key.weight")
+                    sd[f"{lp}.attention_self.key.bias"] = f.get_tensor(f"{p}.attention.self.key.bias")
+                    sd[f"{lp}.attention_self.value.weight"] = f.get_tensor(f"{p}.attention.self.value.weight")
+                    sd[f"{lp}.attention_self.value.bias"] = f.get_tensor(f"{p}.attention.self.value.bias")
+                    sd[f"{lp}.attention_out_dense.weight"] = f.get_tensor(f"{p}.attention.output.dense.weight")
+                    sd[f"{lp}.attention_out_dense.bias"] = f.get_tensor(f"{p}.attention.output.dense.bias")
+                    sd[f"{lp}.attention_out_ln.weight"] = f.get_tensor(f"{p}.attention.output.LayerNorm.weight")
+                    sd[f"{lp}.attention_out_ln.bias"] = f.get_tensor(f"{p}.attention.output.LayerNorm.bias")
+                    sd[f"{lp}.inter_dense.weight"] = f.get_tensor(f"{p}.intermediate.dense.weight")
+                    sd[f"{lp}.inter_dense.bias"] = f.get_tensor(f"{p}.intermediate.dense.bias")
+                    sd[f"{lp}.out_dense.weight"] = f.get_tensor(f"{p}.output.dense.weight")
+                    sd[f"{lp}.out_dense.bias"] = f.get_tensor(f"{p}.output.dense.bias")
+                    sd[f"{lp}.out_ln.weight"] = f.get_tensor(f"{p}.output.LayerNorm.weight")
+                    sd[f"{lp}.out_ln.bias"] = f.get_tensor(f"{p}.output.LayerNorm.bias")
+            self.load_state_dict(sd, strict=True)
 
-        self.word_embeddings = nn.Embedding(vocab, hidden)
-        self.position_embeddings = nn.Embedding(max_pos, hidden)
-        self.token_type_embeddings = nn.Embedding(type_vocab, hidden)
-        self.emb_ln = nn.LayerNorm(hidden, eps=eps)
-        self.layers = nn.ModuleList(
-            [_BertLayer(hidden, heads, inter, eps) for _ in range(layers)]
-        )
+        @torch.inference_mode()
+        def encode(self, texts: list[str]) -> np.ndarray:
+            if not texts:
+                return np.zeros((0, 384), dtype=np.float32)
+            encoded = self.tokenizer.encode_batch(texts)
+            input_ids = torch.tensor([e.ids for e in encoded], dtype=torch.long)
+            attention_mask = torch.tensor([e.attention_mask for e in encoded], dtype=torch.long)
+            token_type_ids = torch.tensor([e.type_ids for e in encoded], dtype=torch.long)
+            pos_ids = torch.arange(input_ids.shape[1], dtype=torch.long).unsqueeze(0)
+            x = (
+                self.word_embeddings(input_ids)
+                + self.position_embeddings(pos_ids)
+                + self.token_type_embeddings(token_type_ids)
+            )
+            x = self.emb_ln(x)
+            attn_bias = (1.0 - attention_mask.float()).unsqueeze(1).unsqueeze(2) * -1e9
+            for layer in self.layers:
+                x = layer(x, attn_bias)
+            mask_exp = attention_mask.unsqueeze(-1).float()
+            pooled = (x * mask_exp).sum(dim=1) / torch.clamp(mask_exp.sum(dim=1), min=1e-9)
+            return F.normalize(pooled, p=2, dim=1).cpu().numpy()
 
-        self._load_safetensors(snapshot_dir / "model.safetensors")
-        self.eval()
-
-        self.tokenizer = Tokenizer.from_file(str(snapshot_dir / "tokenizer.json"))
-        self.tokenizer.enable_truncation(max_length=512)
-        self.tokenizer.enable_padding(length=None)
-
-    def _load_safetensors(self, path: Path) -> None:
-        with safe_open(str(path), framework="pt", device="cpu") as f:
-            sd = {
-                "word_embeddings.weight": f.get_tensor("embeddings.word_embeddings.weight"),
-                "position_embeddings.weight": f.get_tensor("embeddings.position_embeddings.weight"),
-                "token_type_embeddings.weight": f.get_tensor("embeddings.token_type_embeddings.weight"),
-                "emb_ln.weight": f.get_tensor("embeddings.LayerNorm.weight"),
-                "emb_ln.bias": f.get_tensor("embeddings.LayerNorm.bias"),
-            }
-            for i in range(len(self.layers)):
-                p = f"encoder.layer.{i}"
-                lp = f"layers.{i}"
-                sd[f"{lp}.attention_self.query.weight"] = f.get_tensor(f"{p}.attention.self.query.weight")
-                sd[f"{lp}.attention_self.query.bias"] = f.get_tensor(f"{p}.attention.self.query.bias")
-                sd[f"{lp}.attention_self.key.weight"] = f.get_tensor(f"{p}.attention.self.key.weight")
-                sd[f"{lp}.attention_self.key.bias"] = f.get_tensor(f"{p}.attention.self.key.bias")
-                sd[f"{lp}.attention_self.value.weight"] = f.get_tensor(f"{p}.attention.self.value.weight")
-                sd[f"{lp}.attention_self.value.bias"] = f.get_tensor(f"{p}.attention.self.value.bias")
-                sd[f"{lp}.attention_out_dense.weight"] = f.get_tensor(f"{p}.attention.output.dense.weight")
-                sd[f"{lp}.attention_out_dense.bias"] = f.get_tensor(f"{p}.attention.output.dense.bias")
-                sd[f"{lp}.attention_out_ln.weight"] = f.get_tensor(f"{p}.attention.output.LayerNorm.weight")
-                sd[f"{lp}.attention_out_ln.bias"] = f.get_tensor(f"{p}.attention.output.LayerNorm.bias")
-                sd[f"{lp}.inter_dense.weight"] = f.get_tensor(f"{p}.intermediate.dense.weight")
-                sd[f"{lp}.inter_dense.bias"] = f.get_tensor(f"{p}.intermediate.dense.bias")
-                sd[f"{lp}.out_dense.weight"] = f.get_tensor(f"{p}.output.dense.weight")
-                sd[f"{lp}.out_dense.bias"] = f.get_tensor(f"{p}.output.dense.bias")
-                sd[f"{lp}.out_ln.weight"] = f.get_tensor(f"{p}.output.LayerNorm.weight")
-                sd[f"{lp}.out_ln.bias"] = f.get_tensor(f"{p}.output.LayerNorm.bias")
-        self.load_state_dict(sd, strict=True)
-
-    @torch.inference_mode()
-    def encode(self, texts: list[str]) -> np.ndarray:
-        if not texts:
-            return np.zeros((0, 384), dtype=np.float32)
-
-        encoded = self.tokenizer.encode_batch(texts)
-        input_ids = torch.tensor([e.ids for e in encoded], dtype=torch.long)
-        attention_mask = torch.tensor([e.attention_mask for e in encoded], dtype=torch.long)
-        token_type_ids = torch.tensor([e.type_ids for e in encoded], dtype=torch.long)
-        pos_ids = torch.arange(input_ids.shape[1], dtype=torch.long).unsqueeze(0)
-
-        x = (
-            self.word_embeddings(input_ids)
-            + self.position_embeddings(pos_ids)
-            + self.token_type_embeddings(token_type_ids)
-        )
-        x = self.emb_ln(x)
-
-        # Additive attention mask: 0 for active tokens, -1e9 for padding
-        attn_bias = (1.0 - attention_mask.float()).unsqueeze(1).unsqueeze(2) * -1e9
-        for layer in self.layers:
-            x = layer(x, attn_bias)
-
-        mask_exp = attention_mask.unsqueeze(-1).float()
-        pooled = (x * mask_exp).sum(dim=1) / torch.clamp(mask_exp.sum(dim=1), min=1e-9)
-        normed = F.normalize(pooled, p=2, dim=1)
-        return normed.cpu().numpy()
+    return _MiniLMEmbedder(snapshot_dir)
 
 
 class _OnnxMiniLMEmbedder:
@@ -180,6 +173,7 @@ class _OnnxMiniLMEmbedder:
 
     def __init__(self, onnx_dir: Path) -> None:
         import onnxruntime as ort
+        from tokenizers import Tokenizer
 
         self.session = ort.InferenceSession(str(onnx_dir / "model.onnx"))
         self.tokenizer = Tokenizer.from_file(str(onnx_dir / "tokenizer.json"))
@@ -225,7 +219,7 @@ class _SemanticEngine:
             snapshots = [p for p in hf_hub.iterdir() if p.is_dir() and (p / "model.safetensors").exists()]
             if snapshots:
                 try:
-                    self._backend = _MiniLMEmbedder(snapshots[0])
+                    self._backend = _build_pytorch_minilm(snapshots[0])
                     self._backend_name = "anass1209/resume-job-matcher-all-MiniLM-L6-v2 (PyTorch)"
                     return
                 except Exception:

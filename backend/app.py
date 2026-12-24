@@ -475,18 +475,28 @@ app = create_app()
 if __name__ == "__main__":
     import socket
 
-    preferred_port = int(os.getenv("PORT", "8000"))
+    catalyst_port = os.getenv("X_ZOHO_CATALYST_LISTEN_PORT", "").strip()
     debug = os.getenv("FLASK_DEBUG", "false").lower() == "true"
 
-    chosen_port = preferred_port
-    for candidate in (preferred_port, 8000, 8080, 5050, 5055):
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-            try:
-                sock.bind(("127.0.0.1", candidate))
-                chosen_port = candidate
-                break
-            except OSError:
-                continue
+    if catalyst_port:
+        bind_host = "0.0.0.0"
+        chosen_port = int(catalyst_port)
+        print(f"Starting TalentPulse AI (Catalyst AppSail) on {bind_host}:{chosen_port}", flush=True)
+        from waitress import serve
 
-    print(f"Starting TalentPulse AI at http://127.0.0.1:{chosen_port}", flush=True)
-    app.run(host="127.0.0.1", port=chosen_port, debug=debug)
+        serve(app, host=bind_host, port=chosen_port)
+    else:
+        preferred_port = int(os.getenv("PORT", "8000"))
+        bind_host = os.getenv("HOST", "127.0.0.1")
+        chosen_port = preferred_port
+        for candidate in (preferred_port, 8000, 8080, 5050, 5055):
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                try:
+                    sock.bind((bind_host, candidate))
+                    chosen_port = candidate
+                    break
+                except OSError:
+                    continue
+
+        print(f"Starting TalentPulse AI at http://{bind_host}:{chosen_port}", flush=True)
+        app.run(host=bind_host, port=chosen_port, debug=debug, threaded=True)

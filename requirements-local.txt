@@ -1,0 +1,9 @@
+# Optional heavy local ML embeddings (used automatically on desktop when present;
+# cloud deployments use requirements.txt with TF-IDF + Groq/Gemini LLM without GPU bloat)
+-r requirements.txt
+torch>=2.2.0
+safetensors>=0.4.0
+tokenizers>=0.19.0
+onnxruntime>=1.18.0
+sentence-transformers>=3.0.0
+pandas>=2.2.0
